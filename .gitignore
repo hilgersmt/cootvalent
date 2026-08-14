@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# macOS
+.DS_Store
+
+# scratch / test outputs
+*.log
+/scratch/
+/tmp/
+*_refined.pdb
+*_refined.mtz
+
+# Coot auto-generated session state
+0-coot*.py
+0-coot*.scm
+0-coot*.state.py

@@ -1,0 +1,92 @@
+#!/bin/bash
+# bcoot -- Bandicoot launcher with PyKeko-style CLI file-type routing.
+#
+# A thin pre-processor in front of the stock `coot` wrapper that lives beside
+# this script. It lets you name reflections and dictionaries on the command line
+# alongside coordinates and have them loaded correctly in one shot:
+#
+#     bcoot model.pdb data.mtz ligand.cif      # coords + 2Fo-Fc/Fo-Fc maps + dict
+#
+#   .pdb .ent .mmcif   coordinates            -> passed through to coot unchanged
+#   .mtz               reflections            -> auto 2Fo-Fc + Fo-Fc map pair
+#                                               (auto_read_make_and_draw_maps)
+#   .cif               ligand dictionary      -> read_cif_dictionary (NOT coords;
+#                                               stock coot mis-reads .cif as mmCIF)
+#   .map .mrc .ccp4    density                -> handle_read_ccp4_map
+#   -flags, PDB ids, other names              -> passed through to coot unchanged
+#   a trailing .gz is unwrapped for type detection
+#
+# Maps/dicts are injected via a generated `--script` so we don't rely on coot's
+# unreliable bare-argument type guessing. Set BCOOT_CLI_DEBUG=1 to print the
+# rewritten argv + generated script and exit WITHOUT launching coot.
+#
+# Installed by install-bcoot-cli.sh, which replaces the stock `bcoot -> coot`
+# symlink with this file (and backs up any pre-existing real bcoot). To revert:
+#     ln -sf coot <bandicoot>/bin/bcoot        # if bcoot was a symlink to coot
+#     mv <bandicoot>/bin/bcoot.pre-cootvalent <bandicoot>/bin/bcoot   # if it was a file
+
+# Resolve this script's real directory (walk symlinks; macOS readlink lacks -f).
+self="$0"
+while [ -L "$self" ]; do
+    t="$(readlink "$self")"
+    case "$t" in
+        /*) self="$t" ;;
+        *)  self="$(dirname "$self")/$t" ;;
+    esac
+done
+selfdir="$(cd "$(dirname "$self")" 2>/dev/null && pwd)"
+coot_wrapper="$selfdir/coot"
+
+if [ ! -x "$coot_wrapper" ]; then
+    echo "bcoot: cannot find the coot wrapper at $coot_wrapper" >&2
+    exit 1
+fi
+
+newargs=()
+loadpy=""
+
+for a in "$@"; do
+    # flags pass straight through
+    case "$a" in
+        -*) newargs+=("$a"); continue ;;
+    esac
+    # detect type by extension (unwrap a trailing .gz), case-insensitively
+    base="$a"; case "$base" in *.gz) base="${base%.gz}";; esac
+    lc="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')"
+    if [ -f "$a" ]; then
+        case "$lc" in
+            *.mtz)               loadpy="${loadpy}_cv('auto_read_make_and_draw_maps', r'''$a''')"$'\n' ;;
+            *.map|*.mrc|*.ccp4)  loadpy="${loadpy}_cv('handle_read_ccp4_map', r'''$a''', 0)"$'\n' ;;
+            *.cif)               loadpy="${loadpy}_cv('read_cif_dictionary', r'''$a''')"$'\n' ;;
+            *)                   newargs+=("$a") ;;   # .pdb/.ent/.mmcif/etc -> coot
+        esac
+    else
+        newargs+=("$a")   # not an existing file (PDB id, etc.) -> coot decides
+    fi
+done
+
+if [ -n "$loadpy" ]; then
+    script="${TMPDIR:-/tmp}/bcoot_cli_load.$$.py"
+    {
+        echo "import coot"
+        echo "def _cv(name, *a):"
+        echo "    fn = getattr(coot, name, None) or globals().get(name)"
+        echo "    if fn is None:"
+        echo "        print('[bcoot-cli] missing function', name); return None"
+        echo "    try:"
+        echo "        return fn(*a)"
+        echo "    except Exception as _e:"
+        echo "        print('[bcoot-cli]', name, 'failed:', _e)"
+        printf '%s' "$loadpy"
+    } > "$script"
+    newargs+=("--script" "$script")
+fi
+
+if [ -n "$BCOOT_CLI_DEBUG" ]; then
+    printf 'bcoot -> %s' "$coot_wrapper"
+    printf ' %q' "${newargs[@]}"; printf '\n'
+    if [ -n "$loadpy" ]; then echo "--- generated $script ---"; cat "$script"; fi
+    exit 0
+fi
+
+exec "$coot_wrapper" "${newargs[@]}"

@@ -1,0 +1,142 @@
+#!/bin/bash
+# bcoot-console -- launch bcoot in iTerm2 with a live MCP transcript pane.
+#
+# Opens an iTerm2 window with:
+#   top (full width) : tail -f the cootvalent MCP transcript (every command Claude
+#                      runs + its output, timestamped) -- live "what's happening"
+#   bottom-left      : bcoot itself (its own stdout + the [mcp] echoes), in DIR
+#   bottom-right     : (only with --with-claude) an interactive `claude` session
+#                      in DIR, so you have the agent right there -- one cockpit
+#
+# Usage:
+#   bcoot-console [--with-claude] [DIR] [bcoot args ...]
+#     --with-claude  also open a Claude Code pane (fresh session in DIR)
+#     DIR            working directory for bcoot (default: current dir)
+#     bcoot args     files/flags for bcoot (e.g. ref-02.pdb ref-02.mtz LIG.cif)
+#
+# Examples:
+#   bcoot-console ~/xtal/run3 ref-02.pdb ref-02.mtz
+#   bcoot-console --with-claude ~/xtal/run3 ref-02.pdb ref-02.mtz
+#
+# Note: --with-claude starts a NEW, separate agent session (not any session you're
+# already in). Run one bcoot at a time -- the MCP file queue has no cross-process
+# lock, so a second driver would race. The transcript is written by the in-bcoot
+# bridge, so monitoring works no matter how bcoot is launched.
+
+BCOOT="${BCOOT_BIN:-$(command -v bcoot || echo /Applications/bandicoot-0.1.4.7/bin/bcoot)}"
+CLAUDE="${CLAUDE_BIN:-$(command -v claude || echo /opt/homebrew/bin/claude)}"
+TRANSCRIPT="${COOTVALENT_MCP_TRANSCRIPT:-$HOME/.cootvalent_mcp/transcript.log}"
+
+INVOCATION_DIR="$PWD"   # where you ran bcoot-console; the claude pane resumes here
+WITH_CLAUDE=0
+DIR="$PWD"
+DIR_SET=0
+ARGS=()
+for a in "$@"; do
+    case "$a" in
+        --with-claude) WITH_CLAUDE=1 ;;
+        *)
+            if [ "$DIR_SET" = "0" ] && [ -d "$a" ]; then
+                DIR="$(cd "$a" && pwd)"; DIR_SET=1
+            else
+                ARGS+=("$a")
+            fi
+            ;;
+    esac
+done
+ARGSTR="${ARGS[*]}"
+
+mkdir -p "$(dirname "$TRANSCRIPT")"
+printf '\n==== bcoot-console %s  (dir: %s) ====\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$DIR" >> "$TRANSCRIPT"
+
+TAIL_CMD="tail -n 40 -f '$TRANSCRIPT'"
+BCOOT_CMD="cd '$DIR' && '$BCOOT' $ARGSTR"
+# The claude pane runs in the INVOCATION dir (not the bcoot data dir) with
+# --resume, because Claude Code's session history + memories are scoped per
+# directory. Run bcoot-console FROM the project dir whose session you want to
+# resume; the picker then lists it. (Ctrl-C the picker + type `claude` for fresh.)
+CLAUDE_CMD="cd '$INVOCATION_DIR' && '$CLAUDE' --resume"
+
+if open -Ra iTerm 2>/dev/null; then
+# ===== iTerm2 present: split-pane cockpit =====
+if [ "$WITH_CLAUDE" = "1" ]; then
+# Layout: claude on TOP (full width, ~65% tall); transcript (bottom-left) +
+# bcoot (bottom-right). Set the pane ratio by growing the claude pane, then size
+# the whole window (large + a bit wider), capped so it doesn't span multi-monitor.
+/usr/bin/osascript <<OSA
+tell application "iTerm2"
+    activate
+    set w to (create window with default profile)
+    set claudeSession to (current session of w)
+    tell claudeSession
+        set name to "claude"
+        write text "$CLAUDE_CMD"
+        set transcriptSession to (split horizontally with default profile)
+    end tell
+    tell transcriptSession
+        set name to "mcp transcript"
+        write text "$TAIL_CMD"
+        set bcootSession to (split vertically with default profile)
+    end tell
+    tell bcootSession
+        set name to "bcoot"
+        write text "$BCOOT_CMD"
+    end tell
+    set rows of claudeSession to (round (1.857 * (rows of transcriptSession)))
+    -- enlarge the whole window (large + a bit wider); capped so it doesn't span
+    -- multi-monitor setups (screen bounds can be the union of all displays).
+    tell application "Finder" to set sb to bounds of window of desktop
+    set scrW to (item 3 of sb)
+    set scrH to (item 4 of sb)
+    set L to 100
+    set T to 48
+    set winW to 1680
+    set winH to 1280
+    if (L + winW) > (scrW - 20) then set winW to (scrW - 20 - L)
+    if (T + winH) > (scrH - 40) then set winH to (scrH - 40 - T)
+    set bounds of w to {L, T, L + winW, T + winH}
+end tell
+OSA
+else
+/usr/bin/osascript <<OSA
+tell application "iTerm2"
+    activate
+    set w to (create window with default profile)
+    tell current session of w
+        set name to "mcp transcript"
+        write text "$TAIL_CMD"
+        set bcootSession to (split horizontally with default profile)
+    end tell
+    tell bcootSession
+        set name to "bcoot"
+        write text "$BCOOT_CMD"
+    end tell
+end tell
+OSA
+fi
+
+else
+# ===== no iTerm2: Terminal.app fallback (ships with macOS) =====
+# Terminal can't split panes via AppleScript, so we open separate windows:
+# transcript + bcoot (+ claude with --with-claude). Same commands, same transcript.
+echo "bcoot-console: iTerm2 not found -> Terminal.app fallback (separate windows;" >&2
+echo "  install iTerm2 for the split-pane cockpit)." >&2
+if [ "$WITH_CLAUDE" = "1" ]; then
+/usr/bin/osascript <<OSA
+tell application "Terminal"
+    activate
+    do script "$TAIL_CMD"
+    do script "$BCOOT_CMD"
+    do script "$CLAUDE_CMD"
+end tell
+OSA
+else
+/usr/bin/osascript <<OSA
+tell application "Terminal"
+    activate
+    do script "$TAIL_CMD"
+    do script "$BCOOT_CMD"
+end tell
+OSA
+fi
+fi

@@ -1,0 +1,150 @@
+{
+  "schema": "cov-links/1",
+  "description": "Canonical, stack-neutral registry of Cys-S covalent warhead families. Single source of truth for both cootvalent (native Coot/Python) and PyKeko (Moorhen/TS). Geometry targets are the AceDRG-cross-validated PyKeko values; reacted-SMARTS are from cootvalent; link-dict ids are reconciled (see README). Consumers must NOT hardcode these values -- load them from here.",
+  "angle_convention": "Cb = warhead beta-carbon bonded to Cys SG; Ca = carbonyl-side neighbour of Cb; Cg = other heavy neighbour of Cb; CB/SG = Cys atoms.",
+  "families": [
+    {
+      "family": "F1",
+      "name": "acrylamide (alpha,beta-unsaturated amide, Michael acceptor)",
+      "link_id": "CYS-ACR",
+      "hybridization": "sp3",
+      "reaction_smarts": "[C:1]=[C:2][C:3](=[O:4])[N:5]>>[C:1][C:2][C:3](=[O:4])[N:5]",
+      "geometry": {
+        "S_Cb": {"dist": 1.81, "esd": 0.02, "order": "single"},
+        "angles": {
+          "CB_SG_Cb": {"value": 100.0, "esd": 3.0},
+          "SG_Cb_Ca": {"value": 113.0, "esd": 2.0},
+          "SG_Cb_Cg": {"value": 113.0, "esd": 2.0}
+        },
+        "plane": null
+      },
+      "mod1": {"delete_H": ["Cys:HG"]},
+      "mod2": {
+        "post":         {"delete_H": ["Cb:HCb"]},
+        "pre":          {"bond_change": {"Ca-Cb": {"from": "double", "to": "single", "dist": 1.54}}, "retype": {"Ca": "CT", "Cb": "CT"}, "add_H": ["Ca"]},
+        "pre_terminal": {"inherits": "pre", "extra_angle": {"SG_Cb_H": {"value": 109.5, "esd": 3.0}}}
+      },
+      "validation": {"status": "validated", "pdbs": ["5P9J", "5P9I", "6JX0"]}
+    },
+    {
+      "family": "F2",
+      "name": "ynamide / butynamide (alpha,beta-alkyne amide)",
+      "link_id": "CYS-YNA",
+      "hybridization": "sp2",
+      "reaction_smarts": "[C:1]#[C:2][C:3](=[O:4])[N:5]>>[C:1]=[C:2][C:3](=[O:4])[N:5]",
+      "geometry": {
+        "S_Cb": {"dist": 1.78, "esd": 0.02, "order": "single"},
+        "Cb_Ca_double": {"dist": 1.34, "note": "vinyl thioether double bond (pre-form declares this)"},
+        "angles": {
+          "CB_SG_Cb":  {"value": 104.2, "esd": 3.0},
+          "SG_Cb_Ca":  {"value": 120.7, "esd": 1.5},
+          "SG_Cb_Cg":  {"value": 120.3, "esd": 1.5},
+          "Cb_Ca_CO":  {"value": 125.3, "esd": 2.0}
+        },
+        "plane": "PLN_VINYL (SG, Cb, Ca, Cg conjugated)"
+      },
+      "mod1": {"delete_H": ["Cys:HG"]},
+      "mod2": {
+        "post":         {"delete_H": ["Cb:HCb"]},
+        "pre":          {"bond_change": {"Ca#Cb": {"from": "triple", "to": "double", "dist": 1.34}}, "retype": {"Ca": "C2", "Cb": "C2"}, "add_H": ["Ca"]},
+        "pre_terminal": {"inherits": "pre", "extra_angle": {"SG_Cb_H": {"value": 120.0, "esd": 3.0}}}
+      },
+      "validation": {"status": "validated", "pdbs": ["8FD9", "8FF0"]}
+    },
+    {
+      "family": "F3",
+      "name": "alpha-halo-acetamide (SN2 thioether)",
+      "link_id": "CYS-CAA",
+      "hybridization": "sp3",
+      "reaction_smarts": "[Cl,Br,I][C:1][C:3](=[O:4])[N:5]>>[C:1][C:3](=[O:4])[N:5]",
+      "smarts_note": "Only Cl/Br/I leave; any alpha-fluorine is RETAINED (this pattern covers chlorofluoroacetamide, CFA).",
+      "geometry": {
+        "S_Cb": {"dist": 1.81, "esd": 0.02, "order": "single"},
+        "angles": {
+          "CB_SG_Cb": {"value": 100.0, "esd": 3.0},
+          "SG_Cb_CO": {"value": 110.0, "esd": 2.0}
+        },
+        "plane": null
+      },
+      "mod1": {"delete_H": ["Cys:HG"]},
+      "mod2": {
+        "post": {"delete_H": ["Cb:HCb"]},
+        "pre":  {"delete_atom": ["Cb:leaving_halide"], "delete_bond": ["Cb-halide"]}
+      },
+      "variants": {
+        "cfa": {
+          "name": "alpha-chlorofluoroacetamide (Cl leaves, F retained)",
+          "validation": {"status": "validated", "pdbs": ["7XAR", "5Y25", "9BSI"], "note": "real CFA-Cys structures; SG-Cb 1.82-1.84 A, C-F 1.39-1.41 A retained (cootvalent contribution; PyKeko F3 was AceDRG-only)"}
+        }
+      },
+      "validation": {"status": "validated", "pdbs": ["7XAR"], "cross_check": "AceDRG CYS-CAA matches targets to 0.002 A / 0.2 deg"}
+    },
+    {
+      "family": "F4",
+      "name": "epoxide (beta-hydroxy thioether)",
+      "link_id": "CYS-EPX",
+      "link_id_prev_cootvalent": "CYS-EPO",
+      "hybridization": "sp3",
+      "reaction_smarts": "[C:1]1[O:2][C:3]1>>[C:1]([O:2])[C:3]",
+      "geometry": {
+        "S_Cb": {"dist": 1.81, "esd": 0.02, "order": "single"},
+        "angles": {
+          "CB_SG_Cb": {"value": 100.0, "esd": 3.0},
+          "SG_Cb_Ca": {"value": 110.0, "esd": 2.0}
+        },
+        "plane": null
+      },
+      "mod1": {"delete_H": ["Cys:HG"]},
+      "mod2": {
+        "post": {"delete_H": ["Cb:HCb"]},
+        "pre":  {"delete_bond": ["Cb-Oepoxide"], "add_H": ["Oepoxide"], "add_bond": ["Oepoxide-H (new hydroxyl on Ca)"]}
+      },
+      "validation": {"status": "unvalidated", "pdbs": [], "cross_check": "AceDRG cannot ring-open via LINK; cootvalent/PyKeko post-product sp3 targets deemed correct"}
+    },
+    {
+      "family": "F5",
+      "name": "maleimide (3-thiosuccinimide)",
+      "link_id": "CYS-MAL",
+      "hybridization": "sp3",
+      "reaction_smarts": "[C:1](=[O:6])[C:2]=[C:3][C:4](=[O:7])>>[C:1](=[O:6])[C:2][C:3][C:4](=[O:7])",
+      "geometry": {
+        "S_Cb": {"dist": 1.81, "esd": 0.02, "order": "single"},
+        "angles": {
+          "CB_SG_Cb":  {"value": 100.0, "esd": 3.0},
+          "SG_Cb_Ca":  {"value": 112.0, "esd": 2.0},
+          "SG_Cb_Cg":  {"value": 112.0, "esd": 2.0}
+        },
+        "plane": null
+      },
+      "mod1": {"delete_H": ["Cys:HG"]},
+      "mod2": {
+        "post": {"delete_H": ["Cb:HCb"]},
+        "pre":  {"bond_change": {"Ca-Cb (ring)": {"from": "double", "to": "single"}}, "retype": {"Ca": "sp3", "Cb": "sp3"}, "add_H": ["Ca"]}
+      },
+      "validation": {"status": "unvalidated", "pdbs": []}
+    },
+    {
+      "family": "F6",
+      "name": "reversible ketone/aldehyde hemithioketal",
+      "link_id": "CYS-RVC",
+      "link_id_prev_cootvalent": "CYS-KET",
+      "hybridization": "sp3",
+      "reaction_smarts": "[#6:9][C:1](=[O:2])[#6,#1:8]>>[#6:9][C:1]([O:2])[#6,#1:8]",
+      "geometry": {
+        "S_Cb": {"dist": 1.83, "esd": 0.03, "order": "single"},
+        "angles": {
+          "CB_SG_Cb": {"value": 100.0, "esd": 4.0},
+          "SG_Cb_O":  {"value": 109.0, "esd": 3.0}
+        },
+        "plane": null
+      },
+      "mod1": {"delete_H": ["Cys:HG"]},
+      "mod2": {
+        "post": {"delete_H": ["Cb:HCb"]},
+        "pre":  {"bond_change": {"Cb=O": {"from": "double", "to": "single"}}, "retype": {"Cb": "sp3"}, "add_H": ["O"]}
+      },
+      "risk": "reversible; broad carbonyl SMARTS can match the wrong C=O in a poly-carbonyl ligand -- always eyeball the built ligand before declaring.",
+      "validation": {"status": "unvalidated", "pdbs": []}
+    }
+  ]
+}

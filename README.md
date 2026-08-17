@@ -1,7 +1,7 @@
 # Cootvalent
 
 **Automated SMILES-to-fitted-covalent-ligand workflows for Coot 0.9** on MacOS
-(so, really, [bandicoot](https://github.com/fraser-lab/bandicoot) - but it might
+([bandicoot](https://github.com/fraser-lab/bandicoot) - but it might
 also work on other Coot ≤ 0.9.x installations with a Python console). Pure-Python 
 Coot extensions that run in the Bandicoot console, but are most easily run using 
 the bundled Claude MCP.

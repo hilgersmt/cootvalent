@@ -7,7 +7,7 @@ Coot extensions that run in the Bandicoot console, but are most easily run using
 the bundled Claude MCP.
 
 Cootvalent is meant to be a time-saver for those that routinely work with Cysteine-targeting covalent
-compounds. Derived from the covalent-ligand mechanism developed in [PyKeko](https://github.com/pykeko).
+compounds. Derived from the covalent ligand fitting tools developed in [PyKeko](https://github.com/pykeko).
 
 ## Workflow
 
@@ -17,10 +17,10 @@ steps — only one of which is manual:
 1. **Chemistry-aware build.** The warhead is *reacted in silico* to its covalent
    product before building — e.g. an acrylamide's C=C or an ynamide's C≡C becomes
    the saturated / vinyl thioether.
-2. **Approximate site fit.** You indicate the reactive cysteine (residue number); Cootvalent
-   ranks which NCS chain to use (using whole-chain B-factor and Cysteine-adjacent difference
-   density) and drops the ligand next to that Cysteine as a separate molecule.
-3. **Manual fitting to the density** *__(the only manual step)__*. Drag/rotate the ligand
+2. **Approximate site fit.** You indicate the reactive cysteine (residue number), then Cootvalent
+   determines which NCS chain to begin with, if more than one (using chain's mean B-factor and
+   Cysteine-adjacent difference density) and drops the ligand next to that Cysteine.
+4. **Manual fitting to the density** *__(the only manual step)__*. Drag/rotate the ligand
    so that the warhead atom to be bonded is the one closest to the Cysteine γ-sulfur.
    (Density searches with large, flexible ligands tend to be unreliable, so this
    is best done by the user.)

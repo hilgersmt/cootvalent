@@ -393,7 +393,12 @@ def _build_link_cif(family, lig_comp, cb, ca=None, cg=None,
     if ca and _ang.get("sg_cb_ca"):
         _v, _e = _ang["sg_cb_ca"]
         L.append("%s 1 SG    2 %-4s 2 %-4s %.1f %.1f" % (link_id, cb, ca, _v, _e))
-    if cg and _ang.get("sg_cb_cg"):
+    # For the sp2 vinyl thioether, do NOT restrain the SG-Cb-Cg angle: together with
+    # SG-Cb-Ca + the vinyl plane it rigidly pins the Cg substituent (e.g. the warhead
+    # methyl) to one sp2 vertex, overriding the density. In-plane geometry still forces
+    # a sane SG-Cb-Cg (~360 - SG-Cb-Ca - Ca-Cb-Cg); which side Cg sits on is left to the
+    # monomer torsion + density. Keep it for sp3 families where Cg is well-determined.
+    if cg and _ang.get("sg_cb_cg") and F["kind"] != "sp2":
         _v, _e = _ang["sg_cb_cg"]
         L.append("%s 1 SG    2 %-4s 2 %-4s %.1f %.1f" % (link_id, cb, cg, _v, _e))
     L.append("")

@@ -691,7 +691,86 @@ def _model_dir(imol):
     return d if (d and os.path.isdir(d)) else os.getcwd()
 
 
-def _guess_refine_inputs(imol, det):
+def _cif_data_blocks(path):
+    """List the `data_` block head names in a CIF (for link/mod detection)."""
+    heads = []
+    try:
+        with open(path) as fh:
+            for ln in fh:
+                if ln.startswith("data_"):
+                    heads.append(ln.strip().split()[0])
+    except Exception:
+        pass
+    return heads
+
+
+def _dict_has_cc_triple(path):
+    """True if the ligand comp lists any TRIPLE bond -- i.e. an UNREACTED alkyne
+    warhead. A reacted covalent product (sp2 vinyl thioether) has none, so a
+    TRIPLE means the wrong (pre-reaction) dictionary was picked."""
+    try:
+        with open(path) as fh:
+            for ln in fh:
+                p = ln.split()
+                if len(p) >= 4 and p[0] not in ("loop_", "data_") \
+                   and p[3].upper() == "TRIPLE":
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def _monomer_only_cif(path):
+    """A refinement dict must carry ONLY the monomer -- cootvalent supplies its
+    own covalent link. If `path` bundles foreign data_link_/data_mod_ blocks
+    (some vendor/AceDRG covalent dicts do), write a monomer-only copy
+    (data_comp_list + data_comp_*) to a temp file and return that; refmac aborts
+    ("mod ... not found in the list of modifications") when two link systems
+    collide. Returns the path unchanged when there is nothing to strip."""
+    heads = _cif_data_blocks(path)
+    if not any(h.startswith("data_link_") or h.startswith("data_mod_")
+               for h in heads):
+        return path
+    keep, out_lines = False, []
+    with open(path) as fh:
+        for ln in fh:
+            if ln.startswith("data_"):
+                h = ln.strip().split()[0]
+                keep = (h == "data_comp_list" or h.startswith("data_comp_"))
+            if keep:
+                out_lines.append(ln)
+    import tempfile
+    out = os.path.join(tempfile.mkdtemp(prefix="cv_mono_"), os.path.basename(path))
+    with open(out, "w") as fh:
+        fh.writelines(out_lines)
+    _status("dict %s bundled a covalent link/mod; using a monomer-only copy for "
+            "refinement (cootvalent supplies the link)." % os.path.basename(path))
+    return out
+
+
+def _prep_refine_dict(dic, fam):
+    """Validate + sanitise the chosen refinement dict. Rejects an unreacted
+    (alkyne) dict when the declared warhead is sp2; strips any bundled link/mod
+    so it cannot collide with cootvalent's own link. Returns a usable path or
+    None (None -> caller reports 'set the dict explicitly')."""
+    if not dic:
+        return None
+    kind = None
+    try:
+        kind = FAMILIES.get(fam, {}).get("kind")
+    except Exception:
+        pass
+    if kind == "sp2" and _dict_has_cc_triple(dic):
+        _status("refusing dict %s: it has a C#C TRIPLE bond but this warhead is a "
+                "reacted sp2 vinyl -- that is an UNREACTED dictionary and would pin "
+                "the warhead linear (methyl points into empty density). Supply the "
+                "reacted dict: cootvalent_set_refine(lig_dict=...)."
+                % os.path.basename(dic))
+        return None
+    return _monomer_only_cif(dic)
+
+
+def _guess_refine_inputs(imol, det, fam=None):
     d = _model_dir(imol)
     dic = KEY_REFINE_DICT
     if not dic:
@@ -699,6 +778,7 @@ def _guess_refine_inputs(imol, det):
             p = os.path.join(d, cand)
             if os.path.exists(p):
                 dic = p; break
+    dic = _prep_refine_dict(dic, fam or det.get("family"))
     mtz = KEY_REFINE_MTZ
     if not mtz:
         mtzs = sorted(glob.glob(os.path.join(d, "*.mtz")), key=os.path.getmtime)
@@ -723,7 +803,7 @@ def cv_key_propagate(do_refine=False):
         _status("covalent-link.py not loaded"); return
     kwargs = dict(family=fam, do_refine=False)
     if do_refine:
-        mtz, dic = _guess_refine_inputs(imol, det)
+        mtz, dic = _guess_refine_inputs(imol, det, fam)
         if not mtz or not dic:
             _status("Ctrl+U needs an MTZ + ligand dict; couldn't guess both. Set "
                     "them: cootvalent_set_refine(mtz='...', lig_dict='...'), retry.")

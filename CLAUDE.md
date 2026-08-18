@@ -56,6 +56,18 @@ speed with `cootvalent_set_refine(refine_ref_first=False)`.
 verbatim `get_monomer` only if derivation fails); or `None` to auto-detect a `.smi`
 then `.cif` in the WD.
 
+**Refinement dict is guarded** (`_guess_refine_inputs` / `_prep_refine_dict`): the
+dict `cv_full` refines against is validated before use. An **unreacted** dict for an
+sp2 warhead — a C≡C **TRIPLE** bond where the reacted product is a vinyl — is
+**refused** (it would pin the warhead linear and shove the β-substituent, e.g. a
+warhead methyl, into empty density); set the reacted dict with
+`cootvalent_set_refine(lig_dict=...)`. A dict that **bundles its own covalent
+link/mod** (some vendor/AceDRG covalent CIFs carry `data_link_`/`data_mod_`) is
+auto-copied to a **monomer-only** dict, since cootvalent supplies the link and two
+link systems make refmac abort (`mod ... not found in the list of modifications`).
+Prefer a SMILES/`.smi` at build time so cootvalent generates a clean reacted monomer
+dict itself and neither trap can bite.
+
 **Other CCP4 helpers** (out-of-process, won't freeze bcoot): `cv_find_ligand()`
 (blind search via `findligand`), `cv_dimple()` (DIMPLE), `cv_report()` (summary +
 snapshot). Do NOT use Coot's in-GUI Find Ligands on a big flexible ligand.
@@ -162,3 +174,14 @@ bin independently. Still worth a glance on a new box: stable dicts at
   `_smiles_from_cif`).
 - **`map_to_model_correlation_py` radius arg is an int** (unsigned short) — passing
   a float (e.g. `1.5`) raises TypeError; `cv_validate` casts `int(radius)`.
+- **sp2 warhead β-substituent side is density-driven, not restrained** — the link
+  builder deliberately omits the `SG-Cb-Cg` angle for vinyl thioethers (`F["kind"]
+  == "sp2"`). Restraining it (alongside `SG-Cb-Ca` + the vinyl plane) rigidly pins
+  Cg — e.g. a warhead methyl — to one sp2 vertex and overrides the map. In-plane
+  geometry still forces a sane angle; which side Cg sits on comes from the fit +
+  density. So **seat the whole warhead during the human fit** (Cb ~1.8 Å off the SG,
+  the β-substituent into its density) — a *collapsed* start (Cb sitting on the SG)
+  makes refmac rebuild the warhead from scratch and can flip Cg to the wrong side.
+- **`cv_full` source model is the one it detects a link on** — with several models
+  each carrying a `LIG`, the pick is ambiguous. Keep a single source model (or close
+  stale refined copies) so it refines/propagates from the intended one.

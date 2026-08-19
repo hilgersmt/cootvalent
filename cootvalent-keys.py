@@ -1166,7 +1166,8 @@ def cv_propagate():
 
 
 def cv_full():
-    """Propagate + refine via refmac.sh (-W waters)."""
+    """Propagate + refine via refmac.sh (targeted quick refine: ncyc=6, no water
+    picking by default; tune with cootvalent_set_refine(ncyc=..., add_waters=...))."""
     return cv_key_propagate(True)
 
 

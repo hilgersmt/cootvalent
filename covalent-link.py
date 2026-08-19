@@ -706,7 +706,7 @@ def rename_comp_in_dict(dict_in, dict_out, old_comp, new_comp):
 # ---------------------------------------------------------------------------
 def declare_covalent_link(imol, sg_cid, warhead_cid, family="F1",
                           mtz=None, lig_dict=None, workdir=None,
-                          ncyc=10, do_refine=True,
+                          ncyc=6, do_refine=True,
                           use_wrapper=False, add_waters=False):
     """Declare a Cys-warhead covalent link on molecule imol.
 
@@ -866,7 +866,7 @@ def _refmac_cmd(pdb, mtz, link_cif, lig_dict, base, ncyc):
     return "refmac5 XYZIN %s HKLIN %s LIBIN %s ..." % (pdb, mtz, link_cif)
 
 
-def refmac_refine(pdb, mtz, link_cif, lig_dict, sg, wh, wd, ncyc=10, load_back=True):
+def refmac_refine(pdb, mtz, link_cif, lig_dict, sg, wh, wd, ncyc=6, load_back=True):
     """Spawn external refmac5.  Merge link CIF + ligand dict into one LIBIN,
     run, measure the refined SG-warhead distance.  Returns (pdb, mtz, dist)."""
     # merge link CIF + ligand dict into a single LIBIN (refmac reads one LIBIN)
@@ -992,7 +992,7 @@ def _guess_labin(mtz):
 # Falls back to the inline path if the wrapper isn't found.
 # ---------------------------------------------------------------------------
 def refmac_refine_via_wrapper(pdb, mtz, link_cif, lig_dict, sg, wh, wd,
-                              ncyc=10, add_waters=False, wrapper=None,
+                              ncyc=6, add_waters=False, wrapper=None,
                               load_back=True):
     """Merge link CIF + ligand dict into one LIBIN and drive refmac.sh."""
     wrapper = wrapper or _find_refmac_wrapper()
@@ -1234,7 +1234,7 @@ def _assemble_pdb(src_lines, link_lines, add_lines, out_pdb):
 def propagate_covalent_ncs(imol, lig_cid, cys_resno, family="F2",
                            target_chains=None, ref_chain=None, window=15,
                            warhead_atom=None, cys_atom="SG",
-                           mtz=None, lig_dict=None, workdir=None, ncyc=10,
+                           mtz=None, lig_dict=None, workdir=None, ncyc=6,
                            do_refine=False, add_waters=False, use_wrapper=True,
                            refine_ref_first=True):
     """Propagate a built covalent ligand to the same Cys in every ASU chain.

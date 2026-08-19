@@ -163,22 +163,34 @@ if _covlinks:
 KEY_REFINE_MTZ = None                    # Ctrl+U overrides (None => auto-guess)
 KEY_REFINE_DICT = None
 KEY_REFINE_REF_FIRST = True              # default: refine reference copy before propagating
+KEY_REFINE_NCYC = 6                      # targeted covalent refine: quick fit, few cycles
+KEY_REFINE_WATERS = False                # targeted covalent refine: no water picking
 
 
-def cootvalent_set_refine(mtz=None, lig_dict=None, refine_ref_first=None):
+def cootvalent_set_refine(mtz=None, lig_dict=None, refine_ref_first=None,
+                          ncyc=None, add_waters=None):
     """Set the MTZ / ligand-dict / refine strategy that Ctrl+U / cv_full use
     (persists for the session). refine_ref_first=True refines the reference copy
     alone before propagating its pose to the other NCS chains (one extra refmac
-    pass; cleaner NCS templates)."""
+    pass; cleaner NCS templates). cv_full is a *targeted ligand refine*, so it
+    defaults to a quick pass -- ncyc=6, add_waters=False (no water picking); bump
+    ncyc or enable add_waters=True for a fuller refinement."""
     global KEY_REFINE_MTZ, KEY_REFINE_DICT, KEY_REFINE_REF_FIRST
+    global KEY_REFINE_NCYC, KEY_REFINE_WATERS
     if mtz is not None:
         KEY_REFINE_MTZ = mtz
     if lig_dict is not None:
         KEY_REFINE_DICT = lig_dict
     if refine_ref_first is not None:
         KEY_REFINE_REF_FIRST = bool(refine_ref_first)
-    print("[cootvalent] Ctrl+U will use  mtz=%s  dict=%s  refine_ref_first=%s"
-          % (KEY_REFINE_MTZ, KEY_REFINE_DICT, KEY_REFINE_REF_FIRST))
+    if ncyc is not None:
+        KEY_REFINE_NCYC = int(ncyc)
+    if add_waters is not None:
+        KEY_REFINE_WATERS = bool(add_waters)
+    print("[cootvalent] Ctrl+U will use  mtz=%s  dict=%s  refine_ref_first=%s  "
+          "ncyc=%d  waters=%s"
+          % (KEY_REFINE_MTZ, KEY_REFINE_DICT, KEY_REFINE_REF_FIRST,
+             KEY_REFINE_NCYC, KEY_REFINE_WATERS))
 
 
 def _resolve(name):
@@ -808,10 +820,12 @@ def cv_key_propagate(do_refine=False):
             _status("Ctrl+U needs an MTZ + ligand dict; couldn't guess both. Set "
                     "them: cootvalent_set_refine(mtz='...', lig_dict='...'), retry.")
             return
-        kwargs.update(do_refine=True, use_wrapper=True, add_waters=True,
+        kwargs.update(do_refine=True, use_wrapper=True,
+                      add_waters=KEY_REFINE_WATERS, ncyc=KEY_REFINE_NCYC,
                       mtz=mtz, lig_dict=dic, refine_ref_first=KEY_REFINE_REF_FIRST)
-        _status("full refine using mtz=%s dict=%s%s"
+        _status("full refine using mtz=%s dict=%s ncyc=%d waters=%s%s"
                 % (os.path.basename(mtz), os.path.basename(dic),
+                   KEY_REFINE_NCYC, KEY_REFINE_WATERS,
                    " (refine-ref-first)" if KEY_REFINE_REF_FIRST else ""))
     try:
         r = prop(imol, det["warhead_cid"], det["cys_resno"], **kwargs)

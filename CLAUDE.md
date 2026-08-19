@@ -49,7 +49,12 @@ where-am-I + next step.
 *reference* copy alone, propagate that refined pose to the other NCS chains, then
 refine all (cleaner templates; A/B tested +0.02-0.03 real-space CC per copy, biggest
 gain on the reference/well-ordered copies). Costs one extra refmac pass; opt out for
-speed with `cootvalent_set_refine(refine_ref_first=False)`.
+speed with `cootvalent_set_refine(refine_ref_first=False)`. It is a **targeted ligand
+refine**, so it runs a quick pass — **`ncyc=6`, no water picking** — not a full polish.
+Tune per session: `cootvalent_set_refine(ncyc=…, add_waters=True)` (e.g. more cycles
+or waters for a final refinement); waters are only picked on the final all-copies pass,
+never the ref-first intermediate. RSR/refmac details in the covalent bond come from the
+link CIF (`SG-Cb` target per family), not keywords.
 
 **`ligand` input** (all end up REACTED to the covalent product): a SMILES string; a
 `.smi` path; a `.cif` dict (SMILES derived from it, stereo from 3D, then reacted;

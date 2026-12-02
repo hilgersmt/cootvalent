@@ -163,22 +163,34 @@ if _covlinks:
 KEY_REFINE_MTZ = None                    # Ctrl+U overrides (None => auto-guess)
 KEY_REFINE_DICT = None
 KEY_REFINE_REF_FIRST = True              # default: refine reference copy before propagating
+KEY_REFINE_NCYC = 6                      # targeted covalent refine: quick fit, few cycles
+KEY_REFINE_WATERS = False                # targeted covalent refine: no water picking
 
 
-def cootvalent_set_refine(mtz=None, lig_dict=None, refine_ref_first=None):
+def cootvalent_set_refine(mtz=None, lig_dict=None, refine_ref_first=None,
+                          ncyc=None, add_waters=None):
     """Set the MTZ / ligand-dict / refine strategy that Ctrl+U / cv_full use
     (persists for the session). refine_ref_first=True refines the reference copy
     alone before propagating its pose to the other NCS chains (one extra refmac
-    pass; cleaner NCS templates)."""
+    pass; cleaner NCS templates). cv_full is a *targeted ligand refine*, so it
+    defaults to a quick pass -- ncyc=6, add_waters=False (no water picking); bump
+    ncyc or enable add_waters=True for a fuller refinement."""
     global KEY_REFINE_MTZ, KEY_REFINE_DICT, KEY_REFINE_REF_FIRST
+    global KEY_REFINE_NCYC, KEY_REFINE_WATERS
     if mtz is not None:
         KEY_REFINE_MTZ = mtz
     if lig_dict is not None:
         KEY_REFINE_DICT = lig_dict
     if refine_ref_first is not None:
         KEY_REFINE_REF_FIRST = bool(refine_ref_first)
-    print("[cootvalent] Ctrl+U will use  mtz=%s  dict=%s  refine_ref_first=%s"
-          % (KEY_REFINE_MTZ, KEY_REFINE_DICT, KEY_REFINE_REF_FIRST))
+    if ncyc is not None:
+        KEY_REFINE_NCYC = int(ncyc)
+    if add_waters is not None:
+        KEY_REFINE_WATERS = bool(add_waters)
+    print("[cootvalent] Ctrl+U will use  mtz=%s  dict=%s  refine_ref_first=%s  "
+          "ncyc=%d  waters=%s"
+          % (KEY_REFINE_MTZ, KEY_REFINE_DICT, KEY_REFINE_REF_FIRST,
+             KEY_REFINE_NCYC, KEY_REFINE_WATERS))
 
 
 def _resolve(name):
@@ -691,7 +703,86 @@ def _model_dir(imol):
     return d if (d and os.path.isdir(d)) else os.getcwd()
 
 
-def _guess_refine_inputs(imol, det):
+def _cif_data_blocks(path):
+    """List the `data_` block head names in a CIF (for link/mod detection)."""
+    heads = []
+    try:
+        with open(path) as fh:
+            for ln in fh:
+                if ln.startswith("data_"):
+                    heads.append(ln.strip().split()[0])
+    except Exception:
+        pass
+    return heads
+
+
+def _dict_has_cc_triple(path):
+    """True if the ligand comp lists any TRIPLE bond -- i.e. an UNREACTED alkyne
+    warhead. A reacted covalent product (sp2 vinyl thioether) has none, so a
+    TRIPLE means the wrong (pre-reaction) dictionary was picked."""
+    try:
+        with open(path) as fh:
+            for ln in fh:
+                p = ln.split()
+                if len(p) >= 4 and p[0] not in ("loop_", "data_") \
+                   and p[3].upper() == "TRIPLE":
+                    return True
+    except Exception:
+        pass
+    return False
+
+
+def _monomer_only_cif(path):
+    """A refinement dict must carry ONLY the monomer -- cootvalent supplies its
+    own covalent link. If `path` bundles foreign data_link_/data_mod_ blocks
+    (some vendor/AceDRG covalent dicts do), write a monomer-only copy
+    (data_comp_list + data_comp_*) to a temp file and return that; refmac aborts
+    ("mod ... not found in the list of modifications") when two link systems
+    collide. Returns the path unchanged when there is nothing to strip."""
+    heads = _cif_data_blocks(path)
+    if not any(h.startswith("data_link_") or h.startswith("data_mod_")
+               for h in heads):
+        return path
+    keep, out_lines = False, []
+    with open(path) as fh:
+        for ln in fh:
+            if ln.startswith("data_"):
+                h = ln.strip().split()[0]
+                keep = (h == "data_comp_list" or h.startswith("data_comp_"))
+            if keep:
+                out_lines.append(ln)
+    import tempfile
+    out = os.path.join(tempfile.mkdtemp(prefix="cv_mono_"), os.path.basename(path))
+    with open(out, "w") as fh:
+        fh.writelines(out_lines)
+    _status("dict %s bundled a covalent link/mod; using a monomer-only copy for "
+            "refinement (cootvalent supplies the link)." % os.path.basename(path))
+    return out
+
+
+def _prep_refine_dict(dic, fam):
+    """Validate + sanitise the chosen refinement dict. Rejects an unreacted
+    (alkyne) dict when the declared warhead is sp2; strips any bundled link/mod
+    so it cannot collide with cootvalent's own link. Returns a usable path or
+    None (None -> caller reports 'set the dict explicitly')."""
+    if not dic:
+        return None
+    kind = None
+    try:
+        kind = FAMILIES.get(fam, {}).get("kind")
+    except Exception:
+        pass
+    if kind == "sp2" and _dict_has_cc_triple(dic):
+        _status("refusing dict %s: it has a C#C TRIPLE bond but this warhead is a "
+                "reacted sp2 vinyl -- that is an UNREACTED dictionary and would pin "
+                "the warhead linear (methyl points into empty density). Supply the "
+                "reacted dict: cootvalent_set_refine(lig_dict=...)."
+                % os.path.basename(dic))
+        return None
+    return _monomer_only_cif(dic)
+
+
+def _guess_refine_inputs(imol, det, fam=None):
     d = _model_dir(imol)
     dic = KEY_REFINE_DICT
     if not dic:
@@ -699,6 +790,7 @@ def _guess_refine_inputs(imol, det):
             p = os.path.join(d, cand)
             if os.path.exists(p):
                 dic = p; break
+    dic = _prep_refine_dict(dic, fam or det.get("family"))
     mtz = KEY_REFINE_MTZ
     if not mtz:
         mtzs = sorted(glob.glob(os.path.join(d, "*.mtz")), key=os.path.getmtime)
@@ -723,15 +815,17 @@ def cv_key_propagate(do_refine=False):
         _status("covalent-link.py not loaded"); return
     kwargs = dict(family=fam, do_refine=False)
     if do_refine:
-        mtz, dic = _guess_refine_inputs(imol, det)
+        mtz, dic = _guess_refine_inputs(imol, det, fam)
         if not mtz or not dic:
             _status("Ctrl+U needs an MTZ + ligand dict; couldn't guess both. Set "
                     "them: cootvalent_set_refine(mtz='...', lig_dict='...'), retry.")
             return
-        kwargs.update(do_refine=True, use_wrapper=True, add_waters=True,
+        kwargs.update(do_refine=True, use_wrapper=True,
+                      add_waters=KEY_REFINE_WATERS, ncyc=KEY_REFINE_NCYC,
                       mtz=mtz, lig_dict=dic, refine_ref_first=KEY_REFINE_REF_FIRST)
-        _status("full refine using mtz=%s dict=%s%s"
+        _status("full refine using mtz=%s dict=%s ncyc=%d waters=%s%s"
                 % (os.path.basename(mtz), os.path.basename(dic),
+                   KEY_REFINE_NCYC, KEY_REFINE_WATERS,
                    " (refine-ref-first)" if KEY_REFINE_REF_FIRST else ""))
     try:
         r = prop(imol, det["warhead_cid"], det["cys_resno"], **kwargs)
@@ -1072,7 +1166,8 @@ def cv_propagate():
 
 
 def cv_full():
-    """Propagate + refine via refmac.sh (-W waters)."""
+    """Propagate + refine via refmac.sh (targeted quick refine: ncyc=6, no water
+    picking by default; tune with cootvalent_set_refine(ncyc=..., add_waters=...))."""
     return cv_key_propagate(True)
 
 
